@@ -1,0 +1,14 @@
+import { createServer } from "node:http";
+import { resolve, readFile } from "node:path";
+import { fileURLToPath } from "node:url";
+import { JsonStore } from "./core/store.js";
+import { ContinuousAgent } from "./core/autonomous-agent.js";
+const publicRoot=resolve(fileURLToPath(new URL("../public",import.meta.url)));
+const store=new JsonStore(process.env.VISHN_DATA_DIR||process.env.SESHA_DATA_DIR||resolve(".vishn-data"));
+await store.init();
+const agent=new ContinuousAgent(store,{root:resolve(".")});
+if(process.env.VISHN_AGENT_AUTOSTART==="true")await agent.start();
+const json=(res,status,value)=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});res.end(JSON.stringify(value))};
+const server=createServer(async(req,res)=>{try{const url=new URL(req.url,"http://localhost");if(url.pathname.startsWith("/api/agent")){if(req.method==="GET"&&url.pathname==="/api/agent/status")return json(res,200,await agent.status());if(req.method==="POST"&&["/api/agent/start","/api/agent/pause","/api/agent/cycle","/api/agent/tasks"].includes(url.pathname)){let raw="";for await(const c of req){raw+=c;if(raw.length>16384)throw Error("Request too large")}const input=raw?JSON.parse(raw):{};if(url.pathname==="/api/agent/start")return json(res,200,await agent.start());if(url.pathname==="/api/agent/pause")return json(res,200,await agent.pause());if(url.pathname==="/api/agent/cycle")return json(res,200,await agent.wake());return json(res,201,{task:await agent.enqueue(input.objective)})}return json(res,404,{error:"Agent route not found"})}if(req.method==="GET"&&(url.pathname==="/"||url.pathname==="/autonomy.html")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(await readFile(resolve(publicRoot,"autonomy.html")))}return json(res,404,{error:"Not found"})}catch(e){return json(res,400,{error:String(e.message||e).slice(0,1000)})}});
+const port=Number(process.env.VISHN_AGENT_PORT)||4180;server.listen(port,"127.0.0.1",()=>process.stdout.write("Vishn workbench http://127.0.0.1:"+port+"\n"));
+async function shutdown(){await agent.stop();server.close(()=>process.exit(0))}process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
