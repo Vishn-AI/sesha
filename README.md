@@ -38,6 +38,7 @@ The current deployment is configured for read-only analysis and draft outputs. A
 - Worker handlers must provide both `run` and `verify`. A successful return value alone is not completion.
 - Each worker receives a deterministic idempotency key. Integrations must honor it to deduplicate retries after a process interruption.
 - External tasks require task-specific approval. Planning never grants authority to execute.
+- Tasks that set `requireDecisionValidity: true` must provide a Decision Validity Envelope and a live `decisionValidityProvider`. The worker must route the actual effect through `executeGuardedEffect`, which rechecks authoritative state immediately before the callback. Missing or changed state blocks the effect. See [the guard contract](docs/DECISION_VALIDITY_GUARD.md).
 
 The process-level scheduler now invokes the shared Vishn intelligence cycle against persisted |v⟩ state. Vishn selects eligible internal proposal work, calls the registered specialist and verifies the resulting postcondition. The scheduler wakes on new responsibilities and periodically while the Node process is running. External actions remain outside this autonomous cycle and require explicit approval.
 
